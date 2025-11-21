@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Camera Test - PicMe</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            text-align: center;
+        }
+        #video {
+            width: 100%;
+            max-width: 640px;
+            border: 2px solid #4F46E5;
+            border-radius: 10px;
+        }
+        .status {
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 8px;
+            font-weight: bold;
+        }
+        .success { background: #D1FAE5; color: #065F46; }
+        .error { background: #FEE2E2; color: #991B1B; }
+        .info { background: #DBEAFE; color: #1E40AF; }
+        button {
+            background: #4F46E5;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            margin: 10px;
+        }
+        button:hover { background: #4338CA; }
+    </style>
+</head>
+<body>
+    <h1>🎥 Camera Test</h1>
+    <p>This page will help diagnose camera issues</p>
+    
+    <div id="status" class="status info">Click "Start Camera" to begin</div>
+    
+    <button onclick="testCamera()">Start Camera</button>
+    <button onclick="checkPermissions()">Check Permissions</button>
+    
+    <div style="margin-top: 30px;">
+        <video id="video" autoplay playsinline></video>
+    </div>
+    
+    <div id="details" style="margin-top: 20px; text-align: left; background: #F3F4F6; padding: 15px; border-radius: 8px;">
+        <h3>System Info:</h3>
+        <p><strong>Browser:</strong> <span id="browser"></span></p>
+        <p><strong>HTTPS:</strong> <span id="https"></span></p>
+        <p><strong>MediaDevices API:</strong> <span id="mediaapi"></span></p>
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const status = document.getElementById('status');
+        
+        // Display system info
+        document.getElementById('browser').textContent = navigator.userAgent;
+        document.getElementById('https').textContent = window.location.protocol === 'https:' ? 'Yes ✅' : 'No (using HTTP)';
+        document.getElementById('mediaapi').textContent = navigator.mediaDevices ? 'Available ✅' : 'Not Available ❌';
+        
+        function updateStatus(message, type) {
+            status.className = `status ${type}`;
+            status.textContent = message;
+        }
+        
+        async function checkPermissions() {
+            try {
+                if (!navigator.permissions) {
+                    updateStatus('Permissions API not available in this browser', 'info');
+                    return;
+                }
+                
+                const result = await navigator.permissions.query({ name: 'camera' });
+                updateStatus(`Camera Permission: ${result.state}`, result.state === 'granted' ? 'success' : 'info');
+                
+                result.addEventListener('change', () => {
+                    updateStatus(`Camera Permission Changed: ${result.state}`, result.state === 'granted' ? 'success' : 'info');
+                });
+            } catch (err) {
+                updateStatus(`Permission check failed: ${err.message}`, 'error');
+            }
+        }
+        
+        async function testCamera() {
+            updateStatus('Requesting camera access...', 'info');
+            
+            try {
+                // Check if mediaDevices is available
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    updateStatus('❌ getUserMedia is not supported in this browser', 'error');
+                    return;
+                }
+                
+                // Request camera access
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: 'user',
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    },
+                    audio: false
+                });
+                
+                // Success!
+                video.srcObject = stream;
+                updateStatus('✅ Camera is working! You should see yourself above.', 'success');
+                
+                // Log camera details
+                const videoTrack = stream.getVideoTracks()[0];
+                const settings = videoTrack.getSettings();
+                console.log('Camera settings:', settings);
+                
+            } catch (err) {
+                console.error('Camera error:', err);
+                
+                let errorMessage = '❌ Camera Error: ';
+                
+                if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+                    errorMessage += 'Permission denied. Please allow camera access in your browser settings.';
+                } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+                    errorMessage += 'No camera found. Please connect a camera and try again.';
+                } else if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+                    errorMessage += 'Camera is already in use by another application.';
+                } else if (err.name === 'OverconstrainedError') {
+                    errorMessage += 'Camera constraints could not be satisfied.';
+                } else if (err.name === 'SecurityError') {
+                    errorMessage += 'Camera access blocked due to security restrictions.';
+                } else {
+                    errorMessage += err.message || 'Unknown error occurred.';
+                }
+                
+                updateStatus(errorMessage, 'error');
+            }
+        }
+        
+        // Auto-check permissions on load
+        checkPermissions();
+    </script>
+</body>
+</html>
